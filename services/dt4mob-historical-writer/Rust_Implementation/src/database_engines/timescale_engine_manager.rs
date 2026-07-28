@@ -3,6 +3,7 @@ use std::time::Duration;
 use sqlx::postgres::{PgPool, PgPoolOptions};
 use tracing::{debug, info};
 
+use crate::metrics::DB_WRITE_DURATION;
 use crate::models::ditto_event::{DDL_SQL, DittoEvent};
 
 pub struct TimescaleDBEngineManager {
@@ -82,7 +83,10 @@ impl TimescaleDBEngineManager {
                 .bind(&event.value);
         }
 
+        let start = std::time::Instant::now();
         query.execute(&self.pool).await?;
+        DB_WRITE_DURATION.observe(start.elapsed().as_secs_f64());
+
         Ok(())
     }
 

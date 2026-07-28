@@ -1,9 +1,11 @@
 pub mod batch;
 pub mod kafka;
+pub mod metrics;
 pub mod timescale;
 
 use batch::BatchSettings;
 use kafka::KafkaSettings;
+use metrics::MetricsSettings;
 use timescale::TimeScale;
 
 #[derive(Debug, Clone)]
@@ -12,6 +14,7 @@ pub struct Settings {
     pub kafka: KafkaSettings,
     pub timescale: TimeScale,
     pub batch: BatchSettings,
+    pub metrics: MetricsSettings,
 }
 
 impl Settings {
@@ -21,6 +24,7 @@ impl Settings {
             kafka: KafkaSettings::from_env()?,
             timescale: TimeScale::from_env()?,
             batch: BatchSettings::from_env()?,
+            metrics: MetricsSettings::from_env()?,
         })
     }
 }

@@ -5,6 +5,10 @@ use tokio::time::interval;
 use tracing::{debug, error, info, warn};
 
 use crate::database_engines::timescale_engine_manager::TimescaleDBEngineManager;
+use crate::metrics::{
+    BATCH_BUFFER_SIZE, BATCH_FLUSH_DURATION, BATCH_FLUSH_ERRORS, BATCH_FLUSH_EVENTS,
+    BATCH_FLUSH_RETRIES, BATCH_FLUSHES,
+};
 use crate::models::ditto_event::DittoEvent;
 
 const MAX_RETRIES: u32 = 3;
@@ -30,6 +34,7 @@ pub async fn run_batch_writer(
                 match event {
                     Some(event) => {
                         buffer.push(event);
+                        BATCH_BUFFER_SIZE.set(buffer.len() as f64);
                         if buffer.len() >= batch_size {
                             flush(db_engine, &mut buffer).await;
                         }
@@ -57,17 +62,28 @@ async fn flush(db_engine: &TimescaleDBEngineManager, buffer: &mut Vec<DittoEvent
     let count = events.len();
     debug!("Flushing batch of {} events", count);
 
+    BATCH_FLUSHES.inc();
+    BATCH_FLUSH_EVENTS.inc_by(count as u64);
+    BATCH_BUFFER_SIZE.set(buffer.len() as f64);
+
+    let flush_start = std::time::Instant::now();
+
     for attempt in 0..MAX_RETRIES {
         match db_engine.write_events(&events).await {
             Ok(_) => {
+                BATCH_FLUSH_DURATION.observe(flush_start.elapsed().as_secs_f64());
                 if attempt > 0 {
-                    info!("Batch of {} events written successfully after {} retries", count, attempt);
+                    info!(
+                        "Batch of {} events written successfully after {} retries",
+                        count, attempt
+                    );
                 }
                 return;
             }
             Err(e) => {
                 if attempt < MAX_RETRIES - 1 {
                     let backoff = BACKOFF_MS[attempt as usize];
+                    BATCH_FLUSH_RETRIES.inc();
                     warn!(
                         "Batch write failed (attempt {}/{}, backoff {}ms): {}",
                         attempt + 1,
@@ -77,6 +93,7 @@ async fn flush(db_engine: &TimescaleDBEngineManager, buffer: &mut Vec<DittoEvent
                     );
                     tokio::time::sleep(Duration::from_millis(backoff)).await;
                 } else {
+                    BATCH_FLUSH_ERRORS.inc();
                     error!(
                         "Batch write failed after {} attempts, dropping {} events: {}",
                         MAX_RETRIES, count, e

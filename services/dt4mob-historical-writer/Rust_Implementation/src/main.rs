@@ -1,12 +1,14 @@
 mod database_engines;
+mod metrics;
 mod models;
 mod services;
 mod settings;
 
-use tracing::{info, error};
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 
 use database_engines::timescale_engine_manager::TimescaleDBEngineManager;
+use metrics::{register_metrics, serve_metrics};
 use services::batch_writer::run_batch_writer;
 use services::ditto_events_manager::DittoEventsManager;
 use services::kafka_consumer::KafkaConsumer;
@@ -34,6 +36,13 @@ async fn main() {
                 .unwrap_or_else(|_| EnvFilter::new(&settings.log_level)),
         )
         .init();
+
+    register_metrics();
+
+    let metrics_port = settings.metrics.port;
+    tokio::spawn(async move {
+        serve_metrics(metrics_port).await;
+    });
 
     info!("Starting dt4mob-historical-writer (Rust)");
 
