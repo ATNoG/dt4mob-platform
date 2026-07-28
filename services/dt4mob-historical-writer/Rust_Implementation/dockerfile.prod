@@ -35,7 +35,7 @@ RUN apk add --no-cache \
 ENV RUST_LOG_STYLE=always
 ENV RUST_BACKTRACE=1
 
-COPY --from=builder /app/target/debug/Rust_Implementation /app/Rust_Implementation
+COPY --from=builder /app/target/release/Rust_Implementation /app/Rust_Implementation
 
 RUN mkdir -p /certs
 
