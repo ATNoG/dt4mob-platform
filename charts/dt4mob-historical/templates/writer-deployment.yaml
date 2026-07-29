@@ -19,6 +19,10 @@ spec:
         - name: writer
           image: {{ .Values.images.writer.repository }}:{{ .Values.images.writer.tag }}
           imagePullPolicy: {{ .Values.images.writer.imagePullPolicy }}
+          ports:
+            - name: metrics
+              containerPort: 9090
+              protocol: TCP
           volumeMounts:
             - name: kafka-creds
               mountPath: /certs
